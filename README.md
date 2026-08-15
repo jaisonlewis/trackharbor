@@ -1,53 +1,41 @@
 # TrackHarbor
 
-Self-hosted music library server, web player, and native clients.
+An open-source music storage and streaming solution that lets you both organise your owned music and have it streamed anywhere in the world.
 
-The filesystem is authoritative for the music collection. The database is an
-index and application state store. See
-[`../01_SERVER_PLAN.md`](../01_SERVER_PLAN.md) for the full implementation
-plan and non-negotiable product rules.
+TrackHarbor is a self-hosted music archive and playback platform. Import your music, let it canonicalise the collection, enrich metadata, artwork, and lyrics, then stream it from anywhere via responsive web or PWA.
+
+**The filesystem is the durable source of truth.** The database is an index and application state store. Imported audio is copied into application-managed canonical storage — external directories are import sources only.
+
+## Features
+
+- **Canonical library & scanner** — Import music into app-managed storage with parallel processing and incremental availability
+- **Metadata matching** — Fingerprinting (Chromaprint/AcoustID), MusicBrainz lookup, review queue
+- **Artwork** — Cover Art Archive, embedded extraction, ARTIST.md/ALBUM.md sidecars
+- **Lyrics** — LRCLIB lookup, LRC sync, sidecar storage, editor
+- **Streaming & transcoding** — FFmpeg-based, Opus/MP3 profiles, derived cache, quality selection
+- **CD ripping** — Drive detection, disc ID, MusicBrainz lookup, cyanrip integration
+- **Users & pairing** — QR pairing, roles (admin, household, guest, child), device management
+- **Library browsing** — Artists, albums, tracks, genres, years, search, infinite scroll
+- **Playlists & favourites** — Full playlist management, play history, favourites
+- **Duplicate detection** — Exact hash and fingerprint matching, quality ranking, quarantine (never deletes), per-file ignore for intentional duplicates across albums
+- **Music intelligence** — Audio analysis (BPM, key, moods, styles, valence, arousal), CLAP embeddings, user overrides
+- **Radio** — Natural-language queries ("play sad music", "90s rock"), explainable scoring, like/less-like-this feedback, endless queue, saved stations
+- **Remote connectivity** — LAN, Cloudflare tunnels, Tailscale, direct HTTPS, P2P/STUN, failover
+- **Federation** — Multi-host support, federated search and radio, replication
+- **Responsive web/PWA** — Desktop and mobile web UI, installable PWA, offline service worker
 
 ## Repository layout
 
 ```text
 trackharbor/
-├── server/      Python FastAPI server (S0..S13)
-├── protocols/   OpenAPI + JSON schemas (P0..P4)
-├── web/         React PWA reference client (W0-W3)
-├── android/     Kotlin / Jetpack Compose (later)
-├── ios/         Swift / SwiftUI (later)
-├── macos/       Swift / SwiftUI (later)
-├── windows/     C# / WinUI 3 (later)
-├── linux/       Rust / GTK 4 (later)
-├── test-vectors/  shared conformance fixtures
-├── docs/        architecture, ADRs, API docs
-├── packaging/   docker, native packages
+├── server/      Python FastAPI server
+├── web/         React + TypeScript PWA client
+├── protocols/   OpenAPI + JSON schemas
+├── docs/        Architecture, ADRs, developer guide
+├── design/      UI/UX designer handoff (wireframes, tokens, component inventory)
+├── packaging/   Docker, deployment profiles
 └── .github/     CI workflows
 ```
-
-## Current status
-
-**Implemented:**
-
-- S0: Server bootstrap, config, logging, DB, migrations, health, version
-- P0: Protocol skeleton, OpenAPI, JSON Schema, CI, Docker
-- S1: Filesystem scanner, canonical paths, reversible commit/rollback
-- S2: Metadata matching (fingerprint, AcoustID, MusicBrainz, review queue)
-- S3: Artwork discovery, Cover Art Archive, ARTIST.md/ALBUM.md sidecars
-- S4: Lyrics (trackharbor.lyrics/1 schema, LRCLIB, LRC compatibility)
-- S6: Streaming and transcoding (FFmpeg, Opus/MP3 profiles, derived cache)
-- S7: Users, device pairing (QR codes), revocation
-- P1: Library browsing API (artists, albums, tracks, search, playlists, favourites, history)
-- W0-W3: Web reference client (React PWA, library browser, player, lyrics)
-
-**Not yet implemented:**
-
-- S5: CD ripping
-- S8: Remote connectivity
-- S9: Duplicate detection / integrity
-- S10-S11: Music intelligence / radio
-- S12: Federation
-- Native clients (Android, iOS, macOS, Windows, Linux)
 
 ## Quick start (development)
 
@@ -58,10 +46,29 @@ uv run alembic upgrade head
 uv run uvicorn trackharbor.app:app --reload
 ```
 
+Frontend:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
 Or with Docker:
 
 ```bash
 docker compose -f packaging/docker/docker-compose.yml up
 ```
 
-See [`docs/developer/getting-started.md`](docs/developer/getting-started.md).
+See [`docs/developer/getting-started.md`](docs/developer/getting-started.md) for detailed setup.
+
+## Tech stack
+
+- **Backend**: Python, FastAPI, SQLAlchemy, SQLite
+- **Frontend**: React, TypeScript, Vite, React Router
+- **Audio**: FFmpeg, Chromaprint (fpcalc)
+- **External APIs**: MusicBrainz, AcoustID, Cover Art Archive, LRCLIB
+
+## License
+
+Open-source. See repository for details.
