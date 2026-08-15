@@ -52,6 +52,9 @@ server/config.yaml
 *.swp
 *.swo
 .DS_Store
+
+# Agent rules (local only)
+AGENTS.md
 Thumbs.db
 
 # Docker
