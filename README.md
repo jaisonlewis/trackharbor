@@ -6,6 +6,66 @@ TrackHarbor is a self-hosted music archive and playback platform. Import your mu
 
 **The filesystem is the durable source of truth.** The database is an index and application state store. Imported audio is copied into application-managed canonical storage — external directories are import sources only.
 
+## Screenshots
+
+### Desktop
+
+<table>
+  <tr>
+    <td width="50%" align="center"><b>Home</b></td>
+    <td width="50%" align="center"><b>Albums</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/home.png" alt="Home" title="Home dashboard"/></td>
+    <td><img src="screenshots/albums.png" alt="Albums" title="Album grid with artwork"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Artists</b></td>
+    <td align="center"><b>Tracks</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/artists.png" alt="Artists" title="Artist browser"/></td>
+    <td><img src="screenshots/tracks.png" alt="Tracks" title="Track listing"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Radio</b></td>
+    <td align="center"><b>Duplicates</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/radio.png" alt="Radio" title="Natural-language radio"/></td>
+    <td><img src="screenshots/duplicates.png" alt="Duplicates" title="Duplicate review"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Analysis</b></td>
+    <td align="center"><b>Connectivity</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/analysis.png" alt="Analysis" title="Music intelligence"/></td>
+    <td><img src="screenshots/connectivity.png" alt="Connectivity" title="Remote connectivity"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>CD Ripping</b></td>
+    <td align="center"><b>Admin</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/ripping.png" alt="CD Ripping" title="CD ripping"/></td>
+    <td><img src="screenshots/admin.png" alt="Admin" title="Admin panel"/></td>
+  </tr>
+</table>
+
+### Mobile (PWA)
+
+<table>
+  <tr>
+    <td width="50%" align="center"><b>Mobile Library</b></td>
+    <td width="50%" align="center"><b>Mobile Radio</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/mobile-library.png" alt="Mobile library" title="Mobile library browser"/></td>
+    <td><img src="screenshots/mobile-radio.png" alt="Mobile radio" title="Mobile radio"/></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Canonical library & scanner** — Import music into app-managed storage with parallel processing and incremental availability
