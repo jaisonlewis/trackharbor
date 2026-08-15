@@ -1,0 +1,15 @@
+{
+  "schemes": [
+    {
+      "scheme": "bearer",
+      "description": "Bearer token issued by the pairing flow (S7)",
+      "header": "Authorization"
+    },
+    {
+      "scheme": "pairing-token",
+      "description": "One-time QR pairing token (S7)",
+      "header": "X-TrackHarbor-Pairing-Token"
+    }
+  ],
+  "pairing_supported": false
+}

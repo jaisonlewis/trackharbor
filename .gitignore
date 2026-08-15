@@ -1,0 +1,76 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# uv (lock file IS committed for reproducible server builds)
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+coverage.xml
+*.cover
+
+# Type checking
+.mypy_cache/
+.pyre/
+.pytype/
+.ruff_cache/
+
+# Databases / runtime data
+*.sqlite
+*.sqlite3
+*.db
+trackharbor.db
+data/
+logs/
+
+# Local server config (contains machine-specific paths)
+server/config.yaml
+
+# Local environment files
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Docker
+.docker/
+
+# Build artifacts
+*.log
+
+# Node.js
+node_modules/
+web/dist/
+web/.vite/
+
+# Graphify output (generated)
+graphify-out/
+
+# Archives
+design.zip
+
+# OS
+Thumbs.db
+.DS_Store

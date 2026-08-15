@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/events/ingest-events.schema.json",
+  "title": "IngestEvents",
+  "description": "Events emitted by the ingest/scanner subsystem.",
+  "type": "object",
+  "definitions": {
+    "ScanStartedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "ingest.scan_started" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["scan_run_id"],
+          "additionalProperties": false,
+          "properties": {
+            "scan_run_id": { "type": "string" },
+            "music_root": { "type": "string" }
+          }
+        }
+      }
+    },
+    "ScanCompletedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "ingest.scan_completed" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["scan_run_id", "file_count"],
+          "additionalProperties": false,
+          "properties": {
+            "scan_run_id": { "type": "string" },
+            "file_count": { "type": "integer" },
+            "duration_seconds": { "type": ["number", "null"] }
+          }
+        }
+      }
+    },
+    "ScanCommittedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "ingest.scan_committed" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["scan_run_id"],
+          "additionalProperties": false,
+          "properties": {
+            "scan_run_id": { "type": "string" },
+            "artists_added": { "type": "integer" },
+            "albums_added": { "type": "integer" },
+            "tracks_added": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+# TrackHarbor deployment profile: development
+# §16.3 — single-process, in-memory rate limiting, verbose logging.
+#
+# Usage:
+#   TRACKHARBOR_CONFIG=packaging/profiles/development.yaml
+#   docker compose -f packaging/docker/docker-compose.yml up
+
+environment: development
+host: 127.0.0.1
+port: 8000
+log_level: DEBUG
+log_json: false
+
+# In-memory rate limiting (single-process).
+# The RateLimitBackend abstraction supports "memory" (default) or "redis".
+# Redis is optional and never required — see standalone/production profiles.
+rate_limit_backend: memory
+rate_limit_requests: 100
+rate_limit_window_seconds: 60
+
+# SQLite for development.
+database_url: sqlite:///./trackharbor-dev.db
+
+# Local paths (relative to CWD).
+music_root: ./music
+derived_data_root: ./derived
+
+# CORS: allow Vite dev server.
+cors_origins:
+  - "http://localhost:5173"
+  - "http://127.0.0.1:5173"
+
+# Connectivity: LAN only for development.
+connectivity_lan_enabled: true
+connectivity_tunnel_enabled: false

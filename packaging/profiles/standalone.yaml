@@ -1,0 +1,43 @@
+# TrackHarbor deployment profile: standalone
+# §16.3 — single server, no external dependencies, tunnel for remote access.
+#
+# Usage:
+#   TRACKHARBOR_CONFIG=packaging/profiles/standalone.yaml
+#   docker compose -f packaging/docker/docker-compose.yml up
+
+environment: production
+host: 0.0.0.0
+port: 8000
+log_level: INFO
+log_json: true
+
+# In-memory rate limiting (single-process).
+# The RateLimitBackend abstraction supports "memory" (default) or "redis".
+# Redis is optional — set to "redis" and provide rate_limit_redis_url
+# only if you run multiple uvicorn workers and need shared limits.
+rate_limit_backend: memory
+rate_limit_requests: 200
+rate_limit_window_seconds: 60
+
+# SQLite (file-backed, WAL mode).
+database_url: sqlite:////data/trackharbor.db
+
+# Canonical library on persistent volume.
+music_root: /data/music
+derived_data_root: /data/derived
+
+# CORS: restrict to known origins.
+cors_origins:
+  - "http://localhost:8000"
+  - "https://localhost:8000"
+
+# Connectivity: LAN + automatic tunnel for remote access.
+# Cloudflare tunnel is optional — install cloudflared separately if needed.
+connectivity_lan_enabled: true
+connectivity_tunnel_enabled: true
+connectivity_preferred: automatic
+
+# Failover: restart tunnels automatically.
+failover_enabled: true
+failover_check_interval: 30
+failover_max_retries: 3

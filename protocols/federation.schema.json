@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/federation.schema.json",
+  "title": "Federation",
+  "description": "Schemas for TrackHarbor multi-host federation (S12).",
+  "type": "object",
+  "definitions": {
+    "FederationHost": {
+      "type": "object",
+      "description": "A known remote TrackHarbor host.",
+      "required": ["server_id", "display_name", "api_url", "created_at"],
+      "additionalProperties": false,
+      "properties": {
+        "server_id": {
+          "type": "string",
+          "description": "Stable unique server identifier."
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "api_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "api_version": {
+          "type": ["string", "null"]
+        },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": true }
+        },
+        "last_seen_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "FederationHostRegister": {
+      "type": "object",
+      "description": "Body for registering a remote host (upsert by server_id).",
+      "required": ["server_id", "display_name", "api_url"],
+      "additionalProperties": false,
+      "properties": {
+        "server_id": { "type": "string" },
+        "display_name": { "type": "string" },
+        "api_url": { "type": "string", "format": "uri" },
+        "api_version": { "type": ["string", "null"] }
+      }
+    },
+    "FederationHostList": {
+      "type": "object",
+      "required": ["hosts"],
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/FederationHost" }
+        }
+      }
+    },
+    "LogicalRecording": {
+      "type": "object",
+      "description": "A logical recording identified by MusicBrainz recording ID, with sources from one or more hosts.",
+      "required": ["mb_recording_id", "title", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "mb_recording_id": {
+          "type": "string",
+          "description": "MusicBrainz recording ID."
+        },
+        "title": { "type": "string" },
+        "artist": { "type": ["string", "null"] },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/RecordingSource" }
+        }
+      }
+    },
+    "RecordingSource": {
+      "type": "object",
+      "description": "A physical source for a logical recording.",
+      "required": ["host_server_id", "audio_file_id", "codec"],
+      "additionalProperties": false,
+      "properties": {
+        "host_server_id": { "type": "string" },
+        "host_display_name": { "type": ["string", "null"] },
+        "audio_file_id": { "type": "integer" },
+        "track_id": { "type": ["integer", "null"] },
+        "codec": { "type": "string" },
+        "bitrate": { "type": ["integer", "null"] },
+        "file_size": { "type": ["integer", "null"] },
+        "is_original_quality": { "type": "boolean" }
+      }
+    },
+    "FederatedSearchResult": {
+      "type": "object",
+      "required": ["results"],
+      "additionalProperties": false,
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/FederatedSearchHit" }
+        }
+      }
+    },
+    "FederatedSearchHit": {
+      "type": "object",
+      "required": ["host_server_id", "track_id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "host_server_id": { "type": "string" },
+        "host_display_name": { "type": ["string", "null"] },
+        "track_id": { "type": "integer" },
+        "title": { "type": "string" },
+        "artist": { "type": ["string", "null"] },
+        "album": { "type": ["string", "null"] },
+        "duration": { "type": ["number", "null"] }
+      }
+    }
+  }
+}

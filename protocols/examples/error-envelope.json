@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "trackharbor.not_found",
+    "message": "job 42 not found",
+    "field": null,
+    "value": null
+  },
+  "details": [],
+  "request_id": "req_abc123",
+  "trace": []
+}

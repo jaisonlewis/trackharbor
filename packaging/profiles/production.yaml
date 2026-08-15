@@ -1,0 +1,63 @@
+# TrackHarbor deployment profile: production
+# §16.3 — multi-process with worker, connectivity agent, and relay.
+#
+# Usage:
+#   TRACKHARBOR_CONFIG=packaging/profiles/production.yaml
+#   docker compose -f packaging/docker/docker-compose.yml --profile worker --profile agent up
+#
+# Redis is OPTIONAL for multi-process rate limiting. The default is
+# in-memory (per-process limits). To use Redis, set:
+#   rate_limit_backend: redis
+#   rate_limit_redis_url: redis://redis:6379/0
+# And add a Redis service to docker-compose.yml.
+
+environment: production
+host: 0.0.0.0
+port: 8000
+log_level: INFO
+log_json: true
+
+# In-memory rate limiting by default.
+# For shared multi-process limits, set to "redis" and provide redis_url.
+# Redis is NOT required — each process can run its own in-memory limiter.
+rate_limit_backend: memory
+rate_limit_requests: 500
+rate_limit_window_seconds: 60
+
+# PostgreSQL for production (or SQLite for small deployments).
+# database_url: postgresql+psycopg://trackharbor:password@db:5432/trackharbor
+database_url: sqlite:////data/trackharbor.db
+
+# Canonical library on persistent volume.
+music_root: /data/music
+derived_data_root: /data/derived
+
+# CORS: restrict to known origins.
+cors_origins:
+  - "https://music.example.com"
+
+# Connectivity: LAN + tunnel + P2P.
+# Cloudflare tunnel is optional — install cloudflared separately if needed.
+connectivity_lan_enabled: true
+connectivity_tunnel_enabled: true
+connectivity_preferred: automatic
+
+# Failover: automatic tunnel restart and backup switching.
+failover_enabled: true
+failover_check_interval: 15
+failover_max_retries: 3
+
+# Worker: separate process handles background jobs.
+worker_enabled: true
+worker_poll_interval: 2.0
+worker_concurrency: 4
+
+# Relay: self-hosted relay for P2P signaling (rendezvous/control only).
+# Does NOT relay audio data — only WebRTC signaling.
+relay_enabled: true
+relay_url: "http://relay:8080"
+
+# Federation: enable for multi-host setups.
+# NOTE: Federation and replication are separate concerns. Replication
+# is configured independently and is NOT included in this profile.
+federation_enabled: false

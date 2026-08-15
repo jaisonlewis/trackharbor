@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/events/ripping-events.schema.json",
+  "title": "RippingEvents",
+  "description": "Events emitted by the CD ripping subsystem.",
+  "type": "object",
+  "definitions": {
+    "RipStartedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "ripping.rip_started" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["job_id", "drive_id"],
+          "additionalProperties": false,
+          "properties": {
+            "job_id": { "type": "integer" },
+            "drive_id": { "type": "string" },
+            "release_mbid": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "RipCompletedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "ripping.rip_completed" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["job_id"],
+          "additionalProperties": false,
+          "properties": {
+            "job_id": { "type": "integer" },
+            "tracks_ripped": { "type": "integer" },
+            "output_path": { "type": ["string", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

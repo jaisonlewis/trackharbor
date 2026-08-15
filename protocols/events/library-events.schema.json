@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/events/library-events.schema.json",
+  "title": "LibraryEvents",
+  "description": "Events emitted by library mutations (playlists, favourites, history).",
+  "type": "object",
+  "definitions": {
+    "PlaylistCreatedEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "library.playlist_created" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["playlist_id", "user_id"],
+          "additionalProperties": false,
+          "properties": {
+            "playlist_id": { "type": "integer" },
+            "user_id": { "type": "integer" },
+            "name": { "type": "string" }
+          }
+        }
+      }
+    },
+    "FavouriteToggledEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "library.favourite_toggled" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["track_id", "user_id", "favourited"],
+          "additionalProperties": false,
+          "properties": {
+            "track_id": { "type": "integer" },
+            "user_id": { "type": "integer" },
+            "favourited": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "PlayEvent": {
+      "type": "object",
+      "required": ["event_id", "event_type", "occurred_at", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string" },
+        "event_type": { "type": "string", "const": "library.play" },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "payload": {
+          "type": "object",
+          "required": ["track_id", "user_id"],
+          "additionalProperties": false,
+          "properties": {
+            "track_id": { "type": "integer" },
+            "user_id": { "type": "integer" },
+            "position_seconds": { "type": ["number", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

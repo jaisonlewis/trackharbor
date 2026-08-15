@@ -1,0 +1,3863 @@
+openapi: 3.1.0
+info:
+  title: TrackHarbor REST API
+  version: 0.1.0
+  description: "TrackHarbor self-hosted music library server REST API.\n\nProduct rules (see 01_SERVER_PLAN.md\
+    \ section 0.1):\n  - The filesystem is authoritative for the music collection; the database\n    is\
+    \ an index and application state store.\n  - Open protocols first: OpenSubsonic is used for interoperable\n\
+    \    playback/library functions where practical; this TrackHarbor REST API\n    covers TrackHarbor-specific\
+    \ functions.\n  - Breaking API changes require an explicit `major` version bump\n    (see docs/adr/ADR-0001-protocol-versioning.md).\n\
+    \nThis document is the source of truth for client code generation and\nconformance fixtures in `test-vectors/`.\n"
+  license:
+    name: AGPL-3.0-or-later
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  contact:
+    name: TrackHarbor
+    url: https://github.com/trackharbor/trackharbor
+servers:
+- url: /
+  description: Local server (relative URL; client uses the host it paired with)
+tags:
+- name: meta
+  description: Server metadata, version, capabilities, identity
+- name: health
+  description: Health probes
+- name: jobs
+  description: Job status / event model
+- name: auth
+  description: Authentication scheme advertisement
+- name: ingest
+  description: Filesystem scanning and library import (S1)
+- name: metadata
+  description: Metadata identification and correction (S2)
+- name: artwork
+  description: Artwork discovery and Markdown enrichment (S3)
+- name: lyrics
+  description: Lyrics sidecar I/O and LRCLIB integration (S4)
+- name: streaming
+  description: Audio streaming and transcoding (S6)
+- name: users
+  description: Users, devices, and pairing (S7)
+- name: library
+  description: Library browsing, playlists, favourites, and history (P1)
+- name: federation
+  description: Multi-host / federation support (S12)
+- name: connectivity
+  description: Automatic remote connectivity providers (S8)
+- name: integrity
+  description: Duplicate detection, integrity auditing, and backup/export (S9)
+- name: ripping
+  description: CD ripping, disc identification, and AccurateRip verification (S5)
+- name: analysis
+  description: Music intelligence — audio analysis and classification (S10)
+- name: radio
+  description: Natural-language search and library radio (S11)
+security:
+- bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Bearer token issued by the pairing flow (S7).
+    pairingToken:
+      type: apiKey
+      in: header
+      name: X-TrackHarbor-Pairing-Token
+      description: One-time QR pairing token (S7).
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSizeParam:
+      name: page_size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 50
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+        description: Optional client-supplied correlation id, echoed in errors.
+  schemas:
+    ApiVersion:
+      type: object
+      required:
+      - major
+      - minor
+      - patch
+      additionalProperties: false
+      properties:
+        major:
+          type: integer
+          minimum: 0
+          description: Breaking-change version.
+        minor:
+          type: integer
+          minimum: 0
+          description: Additive-change version.
+        patch:
+          type: integer
+          minimum: 0
+          description: Bugfix version.
+        label:
+          type:
+          - string
+          - 'null'
+          description: Optional pre-release label (e.g. "beta.1").
+    ErrorDetail:
+      type: object
+      required:
+      - code
+      - message
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code (e.g. "trackharbor.not_found").
+        message:
+          type: string
+          description: Human-readable message.
+        field:
+          type:
+          - string
+          - 'null'
+          description: Offending field, if any.
+        value:
+          description: Offending value, if any. Type is open.
+    ErrorEnvelope:
+      type: object
+      required:
+      - error
+      additionalProperties: false
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+        request_id:
+          type:
+          - string
+          - 'null'
+        trace:
+          type: array
+          items:
+            type: string
+    PageMeta:
+      type: object
+      required:
+      - page
+      - page_size
+      - total
+      - total_pages
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        total:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+    PaginatedEnvelope:
+      type: object
+      required:
+      - items
+      - page
+      additionalProperties: true
+      properties:
+        items:
+          type: array
+          items: {}
+        page:
+          $ref: '#/components/schemas/PageMeta'
+    ServerIdentity:
+      type: object
+      required:
+      - server_id
+      - display_name
+      - api_version
+      - created_at
+      additionalProperties: false
+      properties:
+        server_id:
+          type: string
+          description: Stable server identifier.
+        display_name:
+          type: string
+        api_version:
+          $ref: '#/components/schemas/ApiVersion'
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 creation timestamp.
+    ServerCapability:
+      type: object
+      required:
+      - name
+      - enabled
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Capability identifier, e.g. "ripping.cd".
+        enabled:
+          type: boolean
+        version:
+          type:
+          - string
+          - 'null'
+          description: Capability version.
+    ServerCapabilities:
+      type: object
+      required:
+      - server
+      - capabilities
+      - open_subsonic
+      additionalProperties: false
+      properties:
+        server:
+          $ref: '#/components/schemas/ServerIdentity'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServerCapability'
+        open_subsonic:
+          type: boolean
+          description: Whether OpenSubsonic-compatible endpoints are exposed.
+        open_subsonic_version:
+          type:
+          - string
+          - 'null'
+    AuthScheme:
+      type: object
+      required:
+      - scheme
+      - header
+      additionalProperties: false
+      properties:
+        scheme:
+          type: string
+          description: Scheme id, e.g. "bearer", "pairing-token".
+        description:
+          type: string
+        header:
+          type: string
+          description: HTTP header carrying the credential.
+    AuthModel:
+      type: object
+      required:
+      - schemes
+      - pairing_supported
+      additionalProperties: false
+      properties:
+        schemes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthScheme'
+        pairing_supported:
+          type: boolean
+    JobState:
+      type: object
+      required:
+      - job_id
+      - kind
+      - state
+      - created_at
+      additionalProperties: false
+      properties:
+        job_id:
+          type: integer
+        kind:
+          type: string
+        state:
+          type: string
+          enum:
+          - pending
+          - running
+          - completed
+          - failed
+          - cancelled
+          - paused
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        progress:
+          type:
+          - number
+          - 'null'
+          format: float
+          minimum: 0
+          maximum: 1
+        error:
+          type:
+          - string
+          - 'null'
+        result:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    EventEnvelope:
+      type: object
+      required:
+      - event_id
+      - event_type
+      - occurred_at
+      - payload
+      additionalProperties: false
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+          description: Dotted event type, e.g. "job.state_changed".
+        occurred_at:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
+    HealthStatus:
+      type: object
+      required:
+      - status
+      - version
+      - api_version
+      - database
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - healthy
+          - degraded
+          - unhealthy
+        version:
+          type: string
+          description: Server software version.
+        api_version:
+          $ref: '#/components/schemas/ApiVersion'
+        database:
+          type: string
+          description: Database connectivity state.
+        uptime_seconds:
+          type:
+          - number
+          - 'null'
+          format: float
+    ScannedFileSummary:
+      type: object
+      required:
+      - relative_path
+      - canonical_path
+      - needs_move
+      - file_hash
+      - artist
+      - album
+      - title
+      - has_embedded_artwork
+      additionalProperties: false
+      properties:
+        relative_path:
+          type: string
+          description: Current path relative to music_root.
+        canonical_path:
+          type: string
+          description: Proposed canonical path (Artist/YYYY - Album/NN - Track.ext).
+        needs_move:
+          type: boolean
+        file_hash:
+          type: string
+          description: SHA-256 hex digest.
+        codec:
+          type:
+          - string
+          - 'null'
+        duration:
+          type:
+          - number
+          - 'null'
+        has_embedded_artwork:
+          type: boolean
+        artist:
+          type: string
+        album:
+          type: string
+        title:
+          type: string
+        track_number:
+          type:
+          - integer
+          - 'null'
+        year:
+          type:
+          - integer
+          - 'null'
+    ScanRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        music_root:
+          type:
+          - string
+          - 'null'
+          description: Directory to scan. Defaults to settings.music_root.
+    ScanResponse:
+      type: object
+      required:
+      - scan_run_id
+      - state
+      - file_count
+      - summary
+      - files
+      additionalProperties: false
+      properties:
+        scan_run_id:
+          type: integer
+        state:
+          type: string
+        file_count:
+          type: integer
+        summary:
+          type: object
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScannedFileSummary'
+        errors:
+          type: array
+          items:
+            type: string
+    ScanStatusResponse:
+      type: object
+      required:
+      - scan_run_id
+      - state
+      - music_root
+      - file_count
+      - summary
+      - created_at
+      additionalProperties: false
+      properties:
+        scan_run_id:
+          type: integer
+        state:
+          type: string
+        music_root:
+          type: string
+        file_count:
+          type: integer
+        summary:
+          type: object
+        error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+        started_at:
+          type:
+          - string
+          - 'null'
+        finished_at:
+          type:
+          - string
+          - 'null'
+    CommitRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        dry_run:
+          type: boolean
+          default: true
+          description: If true, only compute the plan without moving files.
+    CommitResponse:
+      type: object
+      required:
+      - scan_run_id
+      - dry_run
+      - move_count
+      - skip_count
+      additionalProperties: false
+      properties:
+        scan_run_id:
+          type: integer
+        dry_run:
+          type: boolean
+        move_count:
+          type: integer
+        skip_count:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+        sidecars_written:
+          type: array
+          items:
+            type: string
+        moves:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type: string
+              destination:
+                type: string
+    RecoverResponse:
+      type: object
+      required:
+      - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+        pending:
+          type: array
+          items:
+            type: object
+        done:
+          type: array
+          items:
+            type: object
+        failed:
+          type: array
+          items:
+            type: object
+    RollbackResponse:
+      type: object
+      required:
+      - status
+      - reversed
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+        reversed:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+    MatchRequest:
+      type: object
+      required:
+      - audio_file_id
+      additionalProperties: false
+      properties:
+        audio_file_id:
+          type: integer
+        use_fingerprint:
+          type: boolean
+          default: true
+        use_musicbrainz:
+          type: boolean
+          default: true
+    MatchCandidateResponse:
+      type: object
+      required:
+      - source
+      - confidence
+      - proposed_metadata
+      - auto_apply
+      - needs_review
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          description: "fingerprint, musicbrainz, existing_tags, filename, ai"
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        proposed_metadata:
+          type: object
+        auto_apply:
+          type: boolean
+        needs_review:
+          type: boolean
+    MatchResponse:
+      type: object
+      required:
+      - audio_file_id
+      - candidates
+      additionalProperties: false
+      properties:
+        audio_file_id:
+          type: integer
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchCandidateResponse'
+        auto_applied:
+          type: boolean
+          default: false
+        review_id:
+          type:
+          - integer
+          - 'null'
+        snapshot_id:
+          type:
+          - integer
+          - 'null'
+    ReviewCandidateResponse:
+      type: object
+      required:
+      - candidate_id
+      - source
+      - confidence
+      - proposed_metadata
+      additionalProperties: false
+      properties:
+        candidate_id:
+          type: integer
+        source:
+          type: string
+        confidence:
+          type: number
+        proposed_metadata:
+          type: object
+    ReviewResponse:
+      type: object
+      required:
+      - review_id
+      - audio_file_id
+      - state
+      - created_at
+      additionalProperties: false
+      properties:
+        review_id:
+          type: integer
+        audio_file_id:
+          type: integer
+        relative_path:
+          type:
+          - string
+          - 'null'
+        state:
+          type: string
+        created_at:
+          type: string
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewCandidateResponse'
+    ApproveRequest:
+      type: object
+      required:
+      - candidate_id
+      additionalProperties: false
+      properties:
+        candidate_id:
+          type: integer
+        note:
+          type:
+          - string
+          - 'null'
+    RejectRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type:
+          - string
+          - 'null'
+    MetadataRollbackResponse:
+      type: object
+      required:
+      - snapshot_id
+      - rolled_back
+      additionalProperties: false
+      properties:
+        snapshot_id:
+          type: integer
+        rolled_back:
+          type: boolean
+    DuplicateFileSummary:
+      type: object
+      required:
+      - audio_file_id
+      - relative_path
+      - file_hash
+      - file_size
+      - quality_rank
+      additionalProperties: false
+      properties:
+        audio_file_id:
+          type: integer
+        relative_path:
+          type: string
+        canonical_path:
+          type:
+          - string
+          - 'null'
+        file_hash:
+          type: string
+        codec:
+          type:
+          - string
+          - 'null'
+        file_size:
+          type: integer
+        quality_rank:
+          type: integer
+    DuplicateGroupSummary:
+      type: object
+      required:
+      - kind
+      - key
+      - count
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - exact
+          - same_recording
+          - fingerprint
+          description: Duplicate group kind.
+        key:
+          type: string
+          description: Grouping key (file hash or track id).
+        count:
+          type: integer
+        best_file_id:
+          type:
+          - integer
+          - 'null'
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicateFileSummary'
+    DuplicatesResponse:
+      type: object
+      required:
+      - exact
+      - fingerprint
+      - total_groups
+      additionalProperties: false
+      properties:
+        exact:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicateGroupSummary'
+        fingerprint:
+          type: array
+          items:
+            $ref: '#/components/schemas/DuplicateGroupSummary'
+        total_groups:
+          type: integer
+    QuarantineResponse:
+      type: object
+      required:
+      - audio_file_id
+      - quarantined_path
+      additionalProperties: false
+      properties:
+        audio_file_id:
+          type: integer
+        quarantined_path:
+          type: string
+          description: Absolute path of the quarantined file (outside the canonical library).
+        original_canonical_path:
+          type:
+          - string
+          - 'null'
+    IntegrityReportResponse:
+      type: object
+      required:
+      - ok
+      - scanned
+      - checksum_mismatches
+      - missing_files
+      - orphaned_snapshots
+      additionalProperties: false
+      properties:
+        ok:
+          type: boolean
+        scanned:
+          type: integer
+        checksum_mismatches:
+          type: array
+          items:
+            type: object
+        missing_files:
+          type: array
+          items:
+            type: object
+        orphaned_snapshots:
+          type: array
+          items:
+            type: object
+    BackupResponse:
+      type: object
+      required:
+      - database_path
+      - config_path
+      additionalProperties: false
+      properties:
+        database_path:
+          type: string
+        config_path:
+          type: string
+    RouteHint:
+      type: object
+      required:
+      - type
+      - preferred
+      - encrypted
+      - same_lan
+      additionalProperties: false
+      description: A single route a client can use to reach the server (S8).
+      properties:
+        type:
+          type: string
+          description: "lan|tunnel|direct_https|cloudflare|tailscale"
+        host:
+          type:
+          - string
+          - 'null'
+          description: Host or IP the client connects to.
+        port:
+          type:
+          - integer
+          - 'null'
+        url:
+          type:
+          - string
+          - 'null'
+          description: Full URL, if applicable.
+        preferred:
+          type: boolean
+        encrypted:
+          type: boolean
+        same_lan:
+          type: boolean
+          description: Whether this route is on the same LAN as the client.
+    ProviderStatus:
+      type: object
+      required:
+      - name
+      - description
+      - available
+      - enabled
+      additionalProperties: false
+      description: Status of a single connectivity provider (S8).
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        available:
+          type: boolean
+        enabled:
+          type: boolean
+        route_info:
+          type: object
+          additionalProperties: true
+    ConnectivityStatus:
+      type: object
+      required:
+      - providers
+      - lan_only
+      additionalProperties: false
+      description: Aggregated connectivity status across all providers (S8).
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderStatus'
+        preferred_route:
+          type:
+          - string
+          - 'null'
+        lan_only:
+          type: boolean
+          description: True when all external providers are disabled.
+    ProviderActionRequest:
+      type: object
+      required:
+      - name
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: "Provider name, e.g. 'lan', 'tunnel'."
+    DriveInfo:
+      type: object
+      required:
+      - device
+      - name
+      - has_disc
+      additionalProperties: false
+      description: A detected optical drive (S5).
+      properties:
+        device:
+          type: string
+          description: OS device path, e.g. 'D:\\' or '/dev/cdrom'.
+        name:
+          type: string
+          description: Human-readable drive label.
+        has_disc:
+          type: boolean
+          description: Whether a disc appears to be inserted.
+    ScanRequest:
+      type: object
+      required:
+      - device
+      additionalProperties: false
+      description: Request body for POST /api/v1/ripping/scan.
+      properties:
+        device:
+          type: string
+          description: OS device path to scan.
+    TocTrackInfo:
+      type: object
+      required:
+      - track_number
+      - start_sector
+      - length_sectors
+      additionalProperties: false
+      description: A single track in a disc TOC.
+      properties:
+        track_number:
+          type: integer
+        start_sector:
+          type: integer
+        length_sectors:
+          type: integer
+    ScanResponse:
+      type: object
+      required:
+      - device
+      - disc_id
+      - track_count
+      - leadout_sector
+      - tracks
+      - releases
+      additionalProperties: false
+      description: Response from POST /api/v1/ripping/scan.
+      properties:
+        device:
+          type: string
+        disc_id:
+          type: string
+          description: MusicBrainz Disc ID (Base64-encoded SHA-1).
+        track_count:
+          type: integer
+        leadout_sector:
+          type: integer
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TocTrackInfo'
+        releases:
+          type: array
+          description: MusicBrainz release candidates.
+          items:
+            type: object
+            properties:
+              release_id:
+                type: string
+              title:
+                type: string
+              artist:
+                type: string
+              date:
+                type:
+                - string
+                - 'null'
+              disc_count:
+                type: integer
+              medium_number:
+                type:
+                - integer
+                - 'null'
+              barcode:
+                type:
+                - string
+                - 'null'
+    RipRequest:
+      type: object
+      required:
+      - device
+      additionalProperties: false
+      description: Request body for POST /api/v1/ripping/rip.
+      properties:
+        device:
+          type: string
+        musicbrainz_release_id:
+          type:
+          - string
+          - 'null'
+        output_dir:
+          type:
+          - string
+          - 'null'
+        drive_offset:
+          type: integer
+          default: 0
+          description: Read offset in samples for AccurateRip verification.
+        codec:
+          type: string
+          default: flac
+        disc_number:
+          type: integer
+          default: 1
+          description: Disc number for multi-disc releases.
+    RipStartResponse:
+      type: object
+      required:
+      - job_id
+      - state
+      - cyanrip_available
+      - message
+      additionalProperties: false
+      description: Response from POST /api/v1/ripping/rip.
+      properties:
+        job_id:
+          type: integer
+        state:
+          type: string
+        cyanrip_available:
+          type: boolean
+        message:
+          type: string
+    RipJobResponse:
+      type: object
+      required:
+      - job_id
+      - device
+      - state
+      - checksums
+      - accuraterip
+      - created_at
+      - updated_at
+      additionalProperties: false
+      description: A rip job record.
+      properties:
+        job_id:
+          type: integer
+        device:
+          type: string
+        disc_id:
+          type:
+          - string
+          - 'null'
+        musicbrainz_release_id:
+          type:
+          - string
+          - 'null'
+        state:
+          type: string
+          description: "pending|ripping|encoding|done|error|paused"
+        output_path:
+          type:
+          - string
+          - 'null'
+        checksums:
+          type: object
+          additionalProperties:
+            type: string
+          description: Map of track key to SHA-256 hex digest.
+        accuraterip:
+          type: array
+          items:
+            type: object
+            properties:
+              track_number:
+                type: integer
+              confidence:
+                type:
+                - integer
+                - 'null'
+              accurate:
+                type: boolean
+              crc:
+                type:
+                - string
+                - 'null'
+        error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    FederationHost:
+      type: object
+      description: A known remote TrackHarbor host (S12 federation registry).
+      required:
+      - server_id
+      - display_name
+      - api_url
+      - created_at
+      additionalProperties: false
+      properties:
+        server_id:
+          type: string
+        display_name:
+          type: string
+        api_url:
+          type: string
+        api_version:
+          type:
+          - string
+          - 'null'
+        capabilities:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        last_seen_at:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+    FederationHostList:
+      type: object
+      required:
+      - hosts
+      additionalProperties: false
+      properties:
+        hosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederationHost'
+    FederationHostRegister:
+      type: object
+      description: Body for registering a remote host (upsert by server_id).
+      required:
+      - server_id
+      - display_name
+      - api_url
+      additionalProperties: false
+      properties:
+        server_id:
+          type: string
+        display_name:
+          type: string
+        api_url:
+          type: string
+        api_version:
+          type:
+          - string
+          - 'null'
+        capabilities:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    SourceSummary:
+      type: object
+      description: A per-host physical source for a logical recording (S12).
+      required:
+      - host_id
+      - track_id
+      - available
+      additionalProperties: false
+      properties:
+        host_id:
+          type: string
+        track_id:
+          type:
+          - integer
+          - string
+        quality:
+          type:
+          - string
+          - 'null'
+        codec:
+          type:
+          - string
+          - 'null'
+        available:
+          type: boolean
+    LogicalRecording:
+      type: object
+      description: A logical recording group across hosts (S12).
+      required:
+      - logical_id_kind
+      - logical_id_value
+      - sources
+      additionalProperties: false
+      properties:
+        logical_id_kind:
+          type: string
+          description: "One of 'mbid', 'fingerprint', 'metadata'."
+        logical_id_value:
+          type: string
+        title:
+          type:
+          - string
+          - 'null'
+        artist:
+          type:
+          - string
+          - 'null'
+        album:
+          type:
+          - string
+          - 'null'
+        duration_seconds:
+          type:
+          - number
+          - 'null'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceSummary'
+    FederatedTrackHit:
+      type: object
+      description: A single track hit from a federated search, tagged with its host.
+      required:
+      - host_id
+      - track_id
+      additionalProperties: false
+      properties:
+        host_id:
+          type: string
+        track_id:
+          type:
+          - integer
+          - string
+        title:
+          type:
+          - string
+          - 'null'
+        artist:
+          type:
+          - string
+          - 'null'
+        album:
+          type:
+          - string
+          - 'null'
+        duration_seconds:
+          type:
+          - number
+          - 'null'
+        musicbrainz_id:
+          type:
+          - string
+          - 'null'
+        codec:
+          type:
+          - string
+          - 'null'
+    FederatedSearchResponse:
+      type: object
+      description: Federated search results across local + remote hosts (S12).
+      required:
+      - query
+      - results
+      - errors
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedTrackHit'
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+          description: host_id -> error message for hosts that could not be queried.
+    TrackAnalysis:
+      type: object
+      description: Acoustic + perceptual analysis for a track (S10), override-aware.
+      required:
+      - id
+      - track_id
+      - audio_file_id
+      - model_version
+      - overridden
+      properties:
+        id:
+          type: integer
+        track_id:
+          type: integer
+        audio_file_id:
+          type: integer
+        bpm:
+          type:
+          - number
+          - 'null'
+        key:
+          type:
+          - string
+          - 'null'
+        loudness:
+          type:
+          - number
+          - 'null'
+        valence:
+          type:
+          - number
+          - 'null'
+        arousal:
+          type:
+          - number
+          - 'null'
+        danceability:
+          type:
+          - number
+          - 'null'
+        party_score:
+          type:
+          - number
+          - 'null'
+        moods:
+          type: object
+          additionalProperties:
+            type: number
+        styles:
+          type: object
+          additionalProperties:
+            type: number
+        embedding:
+          type: array
+          items:
+            type: number
+        model_version:
+          type: string
+        provenance:
+          type: object
+        override:
+          type: object
+        overridden:
+          type: boolean
+        created_at:
+          type:
+          - string
+          - 'null'
+    AnalyzeResponse:
+      type: object
+      required:
+      - audio_file_id
+      - track_id
+      - analysis
+      - model_version
+      additionalProperties: false
+      properties:
+        audio_file_id:
+          type: integer
+        track_id:
+          type: integer
+        analysis:
+          $ref: '#/components/schemas/TrackAnalysis'
+        model_version:
+          type: string
+    AnalysisOverrideRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        bpm:
+          type:
+          - number
+          - 'null'
+        key:
+          type:
+          - string
+          - 'null'
+        loudness:
+          type:
+          - number
+          - 'null'
+        valence:
+          type:
+          - number
+          - 'null'
+        arousal:
+          type:
+          - number
+          - 'null'
+        danceability:
+          type:
+          - number
+          - 'null'
+        party_score:
+          type:
+          - number
+          - 'null'
+        moods:
+          type: object
+          additionalProperties:
+            type: number
+        styles:
+          type: object
+          additionalProperties:
+            type: number
+    RadioQuery:
+      type: object
+      description: Deterministic radio query DSL (S11).
+      properties:
+        year_range:
+          type:
+          - array
+          - 'null'
+          items:
+            type: integer
+          minItems: 2
+          maxItems: 2
+        decade:
+          type:
+          - integer
+          - 'null'
+        genres:
+          type: array
+          items:
+            type: string
+        styles:
+          type: array
+          items:
+            type: string
+        moods:
+          type: array
+          items:
+            type: string
+        valence_min:
+          type:
+          - number
+          - 'null'
+        valence_max:
+          type:
+          - number
+          - 'null'
+        arousal_min:
+          type:
+          - number
+          - 'null'
+        arousal_max:
+          type:
+          - number
+          - 'null'
+        danceability_min:
+          type:
+          - number
+          - 'null'
+        danceability_max:
+          type:
+          - number
+          - 'null'
+        party_min:
+          type:
+          - number
+          - 'null'
+        party_max:
+          type:
+          - number
+          - 'null'
+        bpm_min:
+          type:
+          - number
+          - 'null'
+        bpm_max:
+          type:
+          - number
+          - 'null'
+        artist_include:
+          type: array
+          items:
+            type: string
+        artist_exclude:
+          type: array
+          items:
+            type: string
+        host_scope:
+          type:
+          - string
+          - 'null'
+        similarity_seed:
+          type:
+          - integer
+          - 'null'
+        continuous:
+          type: boolean
+        more_like_this:
+          type: boolean
+    ScoredTrack:
+      type: object
+      required:
+      - track_id
+      - title
+      - score
+      - explanation
+      properties:
+        track_id:
+          type: integer
+        title:
+          type: string
+        artist:
+          type:
+          - string
+          - 'null'
+        album:
+          type:
+          - string
+          - 'null'
+        score:
+          type: number
+        explanation:
+          type: object
+          description: Per-component score breakdown for explainability.
+    RadioPlayRequest:
+      type: object
+      required:
+      - query
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          description: Natural-language radio query (parsed deterministically).
+        current_track_id:
+          type:
+          - integer
+          - 'null'
+          description: Currently playing track, used for "more like this".
+        user_id:
+          type:
+          - integer
+          - 'null'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        seed:
+          type:
+          - integer
+          - 'null'
+          description: RNG seed for reproducible queues.
+    RadioPlayResponse:
+      type: object
+      required:
+      - session_id
+      - parsed_query
+      - queue
+      additionalProperties: false
+      properties:
+        session_id:
+          type: string
+        parsed_query:
+          $ref: '#/components/schemas/RadioQuery'
+        queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredTrack'
+    RadioFeedbackRequest:
+      type: object
+      required:
+      - session_id
+      - track_id
+      - kind
+      additionalProperties: false
+      properties:
+        session_id:
+          type: string
+        track_id:
+          type: integer
+        kind:
+          type: string
+          enum:
+          - like
+          - less_like_this
+        regenerate:
+          type: boolean
+          default: true
+    RadioFeedbackResponse:
+      type: object
+      required:
+      - session_id
+      - recorded
+      additionalProperties: false
+      properties:
+        session_id:
+          type: string
+        recorded:
+          type: boolean
+        queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredTrack'
+    RadioSessionStatus:
+      type: object
+      required:
+      - session_id
+      - parsed_query
+      - queue
+      - played
+      - liked
+      - less_like_this
+      - created_at
+      additionalProperties: false
+      properties:
+        session_id:
+          type: string
+        parsed_query:
+          $ref: '#/components/schemas/RadioQuery'
+        queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredTrack'
+        played:
+          type: array
+          items:
+            type: integer
+        liked:
+          type: array
+          items:
+            type: integer
+        less_like_this:
+          type: array
+          items:
+            type: integer
+        created_at:
+          type: string
+    RadioNextResponse:
+      type: object
+      required:
+      - session_id
+      - tracks
+      - remaining
+      additionalProperties: false
+      properties:
+        session_id:
+          type: string
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredTrack'
+        remaining:
+          type: integer
+  responses:
+    BadRequest:
+      description: Malformed request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Authentication required or failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalError:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+paths:
+  /:
+    get:
+      tags:
+      - meta
+      summary: Server root
+      security: []
+      responses:
+        '200':
+          description: Server identity pointers.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+  /health:
+    get:
+      tags:
+      - health
+      summary: Health probe
+      security: []
+      responses:
+        '200':
+          description: Server health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+  /api/v1/version:
+    get:
+      tags:
+      - meta
+      summary: TrackHarbor REST API version
+      security: []
+      responses:
+        '200':
+          description: API version implemented by this server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiVersion'
+  /api/v1/server/capabilities:
+    get:
+      tags:
+      - meta
+      summary: Server capability negotiation
+      security: []
+      responses:
+        '200':
+          description: Capabilities and OpenSubsonic compatibility.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerCapabilities'
+  /api/v1/server/identity:
+    get:
+      tags:
+      - meta
+      summary: Stable server identity
+      security: []
+      responses:
+        '200':
+          description: Server identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerIdentity'
+  /api/v1/auth:
+    get:
+      tags:
+      - auth
+      summary: Authentication scheme advertisement
+      security: []
+      responses:
+        '200':
+          description: Accepted authentication schemes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthModel'
+  /api/v1/jobs/{job_id}:
+    get:
+      tags:
+      - jobs
+      summary: Job status
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Job state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ingest/scan:
+    post:
+      tags:
+      - ingest
+      summary: Start a read-only library scan
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanRequest'
+      responses:
+        '200':
+          description: Scan completed. Returns the import manifest summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/ingest/scans/{scan_run_id}:
+    get:
+      tags:
+      - ingest
+      summary: Get scan run status
+      security: []
+      parameters:
+      - name: scan_run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Scan run status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanStatusResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ingest/scans/{scan_run_id}/manifest:
+    get:
+      tags:
+      - ingest
+      summary: Get the full import manifest for a scan run
+      security: []
+      parameters:
+      - name: scan_run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Import manifest JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ingest/scans/{scan_run_id}/commit:
+    post:
+      tags:
+      - ingest
+      summary: Commit the proposed moves from a scan
+      security: []
+      parameters:
+      - name: scan_run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitRequest'
+      responses:
+        '200':
+          description: Commit result (dry-run or real).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Scan run is not in a completed state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/ingest/recover:
+    post:
+      tags:
+      - ingest
+      summary: Check the status of an interrupted commit
+      security: []
+      responses:
+        '200':
+          description: Commit journal status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoverResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/ingest/rollback:
+    post:
+      tags:
+      - ingest
+      summary: Roll back the last commit
+      security: []
+      responses:
+        '200':
+          description: Rollback result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RollbackResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/metadata/match:
+    post:
+      tags:
+      - metadata
+      summary: Match a single audio file against metadata sources
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchRequest'
+      responses:
+        '200':
+          description: Match result with candidates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/metadata/reviews:
+    get:
+      tags:
+      - metadata
+      summary: List pending metadata reviews
+      security: []
+      responses:
+        '200':
+          description: List of pending reviews.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReviewResponse'
+  /api/v1/metadata/reviews/{review_id}/approve:
+    post:
+      tags:
+      - metadata
+      summary: Approve a review by selecting a candidate
+      security: []
+      parameters:
+      - name: review_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+      responses:
+        '200':
+          description: Review approved.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/metadata/reviews/{review_id}/reject:
+    post:
+      tags:
+      - metadata
+      summary: Reject a review, keeping original tags
+      security: []
+      parameters:
+      - name: review_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectRequest'
+      responses:
+        '200':
+          description: Review rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/metadata/rollback/{snapshot_id}:
+    post:
+      tags:
+      - metadata
+      summary: Roll back a metadata correction
+      security: []
+      parameters:
+      - name: snapshot_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Correction rolled back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetadataRollbackResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/artwork/discover/{audio_file_id}:
+    get:
+      tags:
+      - artwork
+      summary: Discover local artwork files alongside an audio file
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Discovered artwork files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audio_file_id:
+                    type: integer
+                  album_dir:
+                    type:
+                    - string
+                    - 'null'
+                  artworks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        relative_path:
+                          type: string
+                        filename:
+                          type: string
+                        is_cover:
+                          type: boolean
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/artwork/fetch/{album_id}:
+    post:
+      tags:
+      - artwork
+      summary: Fetch album artwork from the Cover Art Archive
+      security: []
+      parameters:
+      - name: album_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                musicbrainz_release_id:
+                  type:
+                  - string
+                  - 'null'
+                overwrite:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Fetch result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  album_id:
+                    type: integer
+                  fetched:
+                    type: boolean
+                  url:
+                    type:
+                    - string
+                    - 'null'
+                  error:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/artwork/artist/{artist_id}/md:
+    get:
+      tags:
+      - artwork
+      summary: Get ARTIST.md content
+      security: []
+      parameters:
+      - name: artist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: ARTIST.md content.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type:
+                    - string
+                    - 'null'
+                  path:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - artwork
+      summary: Write ARTIST.md
+      security: []
+      parameters:
+      - name: artist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                musicbrainz_id:
+                  type:
+                  - string
+                  - 'null'
+                biography:
+                  type:
+                  - string
+                  - 'null'
+                extra:
+                  type: object
+      responses:
+        '200':
+          description: ARTIST.md written.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type: string
+                  path:
+                    type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/artwork/album/{album_id}/md:
+    get:
+      tags:
+      - artwork
+      summary: Get ALBUM.md content
+      security: []
+      parameters:
+      - name: album_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: ALBUM.md content.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type:
+                    - string
+                    - 'null'
+                  path:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - artwork
+      summary: Write ALBUM.md
+      security: []
+      parameters:
+      - name: album_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                artist:
+                  type: string
+                year:
+                  type:
+                  - integer
+                  - 'null'
+                musicbrainz_id:
+                  type:
+                  - string
+                  - 'null'
+                description:
+                  type:
+                  - string
+                  - 'null'
+                extra:
+                  type: object
+      responses:
+        '200':
+          description: ALBUM.md written.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type: string
+                  path:
+                    type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/lyrics/{audio_file_id}:
+    get:
+      tags:
+      - lyrics
+      summary: Get lyrics for a track
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Lyrics in trackharbor.lyrics/1 format.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - lyrics
+      summary: Write lyrics sidecar for a track
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                artist:
+                  type: string
+                duration_seconds:
+                  type:
+                  - number
+                  - 'null'
+                synced:
+                  type: boolean
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                      time:
+                        type:
+                        - number
+                        - 'null'
+                source:
+                  type: string
+                provenance:
+                  type: object
+      responses:
+        '200':
+          description: Lyrics written.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/lyrics/{audio_file_id}/fetch:
+    post:
+      tags:
+      - lyrics
+      summary: Fetch lyrics from LRCLIB
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                artist:
+                  type:
+                  - string
+                  - 'null'
+                title:
+                  type:
+                  - string
+                  - 'null'
+                album:
+                  type:
+                  - string
+                  - 'null'
+                duration:
+                  type:
+                  - number
+                  - 'null'
+      responses:
+        '200':
+          description: Fetch result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audio_file_id:
+                    type: integer
+                  fetched:
+                    type: boolean
+                  lyrics:
+                    type: object
+                  error:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/lyrics/{audio_file_id}/lrc:
+    get:
+      tags:
+      - lyrics
+      summary: Get lyrics in LRC text format
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: LRC text.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audio_file_id:
+                    type: integer
+                  lrc:
+                    type:
+                    - string
+                    - 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/stream/profiles:
+    get:
+      tags:
+      - streaming
+      summary: List available transcode profiles
+      security: []
+      responses:
+        '200':
+          description: List of transcode profiles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    codec:
+                      type: string
+                    container:
+                      type: string
+                    bitrate:
+                      type: string
+                    content_type:
+                      type: string
+                    description:
+                      type: string
+  /api/v1/stream/{audio_file_id}/info:
+    get:
+      tags:
+      - streaming
+      summary: Get stream info for an audio file
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: profile
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+      responses:
+        '200':
+          description: Stream info.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/stream/{audio_file_id}:
+    get:
+      tags:
+      - streaming
+      summary: Stream an audio file
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: profile
+        in: query
+        required: false
+        schema:
+          type:
+          - string
+          - 'null'
+          description: Transcode profile name (e.g. opus_128). Omit for original.
+      responses:
+        '200':
+          description: Audio stream.
+          content:
+            audio/flac:
+              schema:
+                type: string
+                format: binary
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            audio/ogg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/users/pairing/code:
+    post:
+      tags:
+      - users
+      summary: Generate a pairing code for a new device
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  default: household
+                ttl_seconds:
+                  type: integer
+                  default: 600
+      responses:
+        '200':
+          description: Pairing code generated.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  role:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+  /api/v1/users/pairing/pair:
+    post:
+      tags:
+      - users
+      summary: Pair a device using a pairing code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - device_name
+              properties:
+                code:
+                  type: string
+                device_name:
+                  type: string
+                platform:
+                  type:
+                  - string
+                  - 'null'
+                username:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Device paired.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device_id:
+                    type: integer
+                  user_id:
+                    type: integer
+                  username:
+                    type: string
+                  device_token:
+                    type: string
+                  route_hints:
+                    type: array
+                    description: Ordered route hints a client can try (S8). LAN first.
+                    items:
+                      $ref: '#/components/schemas/RouteHint'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/users/devices:
+    get:
+      tags:
+      - users
+      summary: List devices
+      security: []
+      parameters:
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      responses:
+        '200':
+          description: List of devices.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    device_id:
+                      type: integer
+                    user_id:
+                      type: integer
+                    name:
+                      type: string
+                    platform:
+                      type:
+                      - string
+                      - 'null'
+                    revoked:
+                      type: boolean
+                    paired_at:
+                      type: string
+                    last_seen_at:
+                      type:
+                      - string
+                      - 'null'
+  /api/v1/users/devices/{device_id}/revoke:
+    post:
+      tags:
+      - users
+      summary: Revoke a device's credentials
+      security: []
+      parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Device revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/users:
+    get:
+      tags:
+      - users
+      summary: List users
+      security: []
+      responses:
+        '200':
+          description: List of users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    user_id:
+                      type: integer
+                    username:
+                      type: string
+                    role:
+                      type: string
+                    created_at:
+                      type: string
+  /api/v1/library/artists:
+    get:
+      tags:
+      - library
+      summary: List artists (paginated)
+      security: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Paginated list of artists.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+  /api/v1/library/artists/{artist_id}:
+    get:
+      tags:
+      - library
+      summary: Get artist detail
+      security: []
+      parameters:
+      - name: artist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Artist detail.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/artists/{artist_id}/albums:
+    get:
+      tags:
+      - library
+      summary: List albums by an artist
+      security: []
+      parameters:
+      - name: artist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: List of albums.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/albums:
+    get:
+      tags:
+      - library
+      summary: List albums (paginated)
+      security: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Paginated list of albums.
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/library/albums/{album_id}:
+    get:
+      tags:
+      - library
+      summary: Get album detail
+      security: []
+      parameters:
+      - name: album_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Album detail.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/albums/{album_id}/tracks:
+    get:
+      tags:
+      - library
+      summary: List tracks in an album
+      security: []
+      parameters:
+      - name: album_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: List of tracks.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/tracks:
+    get:
+      tags:
+      - library
+      summary: List tracks (paginated)
+      security: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Paginated list of tracks.
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/library/tracks/{track_id}:
+    get:
+      tags:
+      - library
+      summary: Get track detail
+      security: []
+      parameters:
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Track detail.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/search:
+    get:
+      tags:
+      - library
+      summary: Search artists, albums, and tracks
+      security: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Search results.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  artists:
+                    type: array
+                    items:
+                      type: object
+                  albums:
+                    type: array
+                    items:
+                      type: object
+                  tracks:
+                    type: array
+                    items:
+                      type: object
+  /api/v1/library/playlists:
+    get:
+      tags:
+      - library
+      summary: List playlists
+      security: []
+      responses:
+        '200':
+          description: List of playlists.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+    post:
+      tags:
+      - library
+      summary: Create a playlist
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                description:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Playlist created.
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/library/playlists/{playlist_id}:
+    get:
+      tags:
+      - library
+      summary: Get playlist detail with tracks
+      security: []
+      parameters:
+      - name: playlist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Playlist detail.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - library
+      summary: Delete a playlist
+      security: []
+      parameters:
+      - name: playlist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Playlist deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/playlists/{playlist_id}/tracks:
+    post:
+      tags:
+      - library
+      summary: Add a track to a playlist
+      security: []
+      parameters:
+      - name: playlist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_id
+              properties:
+                track_id:
+                  type: integer
+      responses:
+        '200':
+          description: Track added.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/playlists/{playlist_id}/tracks/{track_id}:
+    delete:
+      tags:
+      - library
+      summary: Remove a track from a playlist
+      security: []
+      parameters:
+      - name: playlist_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Track removed.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/library/favourites:
+    get:
+      tags:
+      - library
+      summary: List favourite tracks
+      security: []
+      parameters:
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      responses:
+        '200':
+          description: List of favourite tracks.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /api/v1/library/favourites/{track_id}:
+    post:
+      tags:
+      - library
+      summary: Favourite a track
+      security: []
+      parameters:
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      responses:
+        '200':
+          description: Track favourited.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - library
+      summary: Unfavourite a track
+      security: []
+      parameters:
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      responses:
+        '200':
+          description: Track unfavourited.
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/library/history:
+    get:
+      tags:
+      - library
+      summary: Get play history
+      security: []
+      parameters:
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 50
+      responses:
+        '200':
+          description: Play history.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+    post:
+      tags:
+      - library
+      summary: Record a play event
+      security: []
+      parameters:
+      - name: user_id
+        in: query
+        required: false
+        schema:
+          type:
+          - integer
+          - 'null'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - track_id
+              properties:
+                track_id:
+                  type: integer
+      responses:
+        '200':
+          description: Play recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/integrity/duplicates:
+    get:
+      tags:
+      - integrity
+      summary: List duplicate groups
+      security: []
+      parameters:
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - exact
+          - fingerprint
+      responses:
+        '200':
+          description: Duplicate groups (exact and/or fingerprint).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuplicatesResponse'
+  /api/v1/integrity/duplicates/{audio_file_id}/quarantine:
+    post:
+      tags:
+      - integrity
+      summary: Quarantine a duplicate audio file
+      description: |
+        Moves the file out of the canonical library into a quarantine
+        directory (a sibling of music_root). The file is never deleted
+        (S9 acceptance: no automatic destructive deletion).
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: music_root
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: File quarantined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuarantineResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/integrity/scan:
+    post:
+      tags:
+      - integrity
+      summary: Run an integrity scan
+      description: |
+        Re-hashes every audio file (detecting altered/corrupted audio),
+        finds DB rows with no on-disk file, and checks for orphaned tag
+        snapshots.
+      security: []
+      parameters:
+      - name: music_root
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Integrity report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityReportResponse'
+  /api/v1/integrity/report:
+    get:
+      tags:
+      - integrity
+      summary: Get the latest integrity report
+      security: []
+      parameters:
+      - name: music_root
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Latest integrity report (runs a scan if none cached).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityReportResponse'
+  /api/v1/integrity/backup:
+    post:
+      tags:
+      - integrity
+      summary: Export database and configuration
+      description: |
+        Exports the SQLite database (via the online backup API) and the
+        current server configuration to JSON, so both can be restored.
+      security: []
+      parameters:
+      - name: output_dir
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Backup files written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupResponse'
+  /api/v1/ripping/drives:
+    get:
+      tags:
+      - ripping
+      summary: List optical drives
+      security: []
+      responses:
+        '200':
+          description: List of detected optical drives.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DriveInfo'
+  /api/v1/ripping/scan:
+    post:
+      tags:
+      - ripping
+      summary: Scan a disc for TOC, disc ID, and MusicBrainz release candidates
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanRequest'
+      responses:
+        '200':
+          description: Disc scanned successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanResponse'
+        '409':
+          description: No disc present in the drive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/ripping/rip:
+    post:
+      tags:
+      - ripping
+      summary: Start a rip job
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RipRequest'
+      responses:
+        '200':
+          description: Rip job created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RipStartResponse'
+  /api/v1/ripping/jobs:
+    get:
+      tags:
+      - ripping
+      summary: List rip jobs
+      security: []
+      responses:
+        '200':
+          description: List of rip jobs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RipJobResponse'
+  /api/v1/ripping/jobs/{job_id}:
+    get:
+      tags:
+      - ripping
+      summary: Get rip job status
+      security: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Rip job status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RipJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ripping/jobs/{job_id}/pause:
+    post:
+      tags:
+      - ripping
+      summary: Pause a rip job
+      security: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Rip job paused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RipJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/ripping/jobs/{job_id}/retry:
+    post:
+      tags:
+      - ripping
+      summary: Retry a failed rip job
+      security: []
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Rip job queued for retry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RipJobResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/connectivity/status:
+    get:
+      tags:
+      - connectivity
+      summary: Get all connectivity provider statuses
+      security: []
+      responses:
+        '200':
+          description: Aggregated connectivity status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectivityStatus'
+  /api/v1/connectivity/enable:
+    post:
+      tags:
+      - connectivity
+      summary: Enable a connectivity provider
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderActionRequest'
+      responses:
+        '200':
+          description: Updated connectivity status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectivityStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/connectivity/disable:
+    post:
+      tags:
+      - connectivity
+      summary: Disable a connectivity provider (LAN-only mode)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderActionRequest'
+      responses:
+        '200':
+          description: Updated connectivity status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectivityStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/connectivity/route-hints:
+    get:
+      tags:
+      - connectivity
+      summary: Get ordered route hints for reaching the server
+      security: []
+      responses:
+        '200':
+          description: Ordered list of route hints (LAN first).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RouteHint'
+  /api/v1/federation/hosts:
+    get:
+      tags:
+      - federation
+      summary: List known federated hosts
+      description: |
+        Returns the local registry of known remote TrackHarbor hosts.
+        Empty initially. Federation is client-orchestrated: the server stores
+        only pointers (server id + API URL) and never credentials for a
+        remote host.
+      security: []
+      responses:
+        '200':
+          description: List of known hosts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederationHostList'
+    post:
+      tags:
+      - federation
+      summary: Register a remote host (upsert by server_id)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationHostRegister'
+      responses:
+        '201':
+          description: Host registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederationHost'
+  /api/v1/federation/hosts/{server_id}:
+    get:
+      tags:
+      - federation
+      summary: Get a single registered host
+      security: []
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Host info.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederationHost'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - federation
+      summary: Remove a registered host
+      security: []
+      parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Host removed.
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/federation/logical/{mb_recording_id}:
+    get:
+      tags:
+      - federation
+      summary: Get a logical recording group across hosts
+      description: |
+        Returns the logical recording group for a MusicBrainz recording id,
+        combining local sources with sources from registered remote hosts.
+        Physical files are never merged: each host contributes its own
+        source-quality summaries. A remote host that is offline contributes
+        no sources and does not affect the others.
+      security: []
+      parameters:
+      - name: mb_recording_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Logical recording group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogicalRecording'
+  /api/v1/federation/search:
+    get:
+      tags:
+      - federation
+      summary: Federated search across registered hosts
+      description: |
+        Searches the local library plus all registered remote hosts. Each
+        remote host is queried with an unauthenticated GET to its
+        /api/v1/library/search endpoint. A host that errors or times out is
+        recorded in `errors` and does not affect results from other hosts.
+      security: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Federated search results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederatedSearchResponse'
+  /api/v1/analysis/analyze/{audio_file_id}:
+    post:
+      tags:
+      - analysis
+      summary: Run audio analysis for a file
+      description: |
+        Extracts acoustic and perceptual features (BPM, key, loudness,
+        valence, arousal, danceability, mood/style probabilities, party
+        score, audio embedding) and stores them separately from
+        authoritative MusicBrainz tags. Re-analysis with the same model
+        version upserts; a different model version coexists. Returns 503
+        when no analysis provider is configured (graceful degradation).
+      security: []
+      parameters:
+      - name: audio_file_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Analysis result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyzeResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: Analysis provider disabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  analysis_disabled:
+                    type: boolean
+                  error:
+                    type: string
+  /api/v1/analysis/{track_id}:
+    get:
+      tags:
+      - analysis
+      summary: Get the latest analysis for a track (override-aware)
+      security: []
+      parameters:
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: Latest analysis with user overrides applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackAnalysis'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/analysis/{track_id}/override:
+    post:
+      tags:
+      - analysis
+      summary: Apply user corrections to a track's analysis
+      description: |
+        Overrides layer on top of model output and are preserved across
+        re-analysis with the same model version. They never rewrite
+        MusicBrainz genre/style tags.
+      security: []
+      parameters:
+      - name: track_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisOverrideRequest'
+      responses:
+        '200':
+          description: Merged analysis with overrides applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackAnalysis'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/radio/play:
+    post:
+      tags:
+      - radio
+      summary: Parse a natural-language query and start a radio session
+      description: |
+        Parsing is deterministic (no LLM, no API calls). Queues are built
+        from owned music only. ``current_track_id`` resolves "more like
+        this" into a similarity seed.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RadioPlayRequest'
+      responses:
+        '200':
+          description: Radio session created with an initial explainable queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadioPlayResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/radio/feedback:
+    post:
+      tags:
+      - radio
+      summary: Record like / less-like-this feedback
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RadioFeedbackRequest'
+      responses:
+        '200':
+          description: Feedback recorded; optionally re-ranked queue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadioFeedbackResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/radio/session/{session_id}:
+    get:
+      tags:
+      - radio
+      summary: Get radio session status
+      security: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Session status (queue, played, feedback).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadioSessionStatus'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/radio/session/{session_id}/next:
+    post:
+      tags:
+      - radio
+      summary: Pop the next track(s) from a radio session
+      security: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 1
+      responses:
+        '200':
+          description: Next track(s) and remaining queue length.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RadioNextResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'

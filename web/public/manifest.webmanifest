@@ -1,0 +1,53 @@
+{
+  "name": "TrackHarbor",
+  "short_name": "TrackHarbor",
+  "description": "Self-hosted music archive, streaming, and discovery platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "orientation": "any",
+  "scope": "/",
+  "lang": "en",
+  "categories": ["music", "entertainment", "productivity"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Library",
+      "short_name": "Library",
+      "description": "Browse your music library",
+      "url": "/library"
+    },
+    {
+      "name": "Radio",
+      "short_name": "Radio",
+      "description": "Start a radio session",
+      "url": "/radio"
+    },
+    {
+      "name": "Import",
+      "short_name": "Import",
+      "description": "Import new music",
+      "url": "/import"
+    }
+  ]
+}

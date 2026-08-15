@@ -1,0 +1,72 @@
+name: server-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "protocols/**"
+      - ".github/workflows/server-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "protocols/**"
+      - ".github/workflows/server-ci.yml"
+
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  lint-type-test:
+    name: lint, type-check, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install "uv==0.11.8"
+
+      - name: Install ffmpeg (for S1 scanner tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Sync dependencies
+        run: uv sync --extra dev
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Mypy
+        run: uv run mypy trackharbor
+
+      - name: Pytest
+        run: uv run pytest -ra
+
+  docker-build:
+    name: docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build server image
+        working-directory: .
+        run: |
+          docker build -f packaging/docker/Dockerfile -t trackharbor-server:ci .
+
+      - name: Smoke test (health)
+        working-directory: .
+        run: |
+          docker run -d --name th-smoke -p 8000:8000 trackharbor-server:ci
+          sleep 8
+          curl -fsS http://localhost:8000/health
+          docker logs th-smoke
+          docker rm -f th-smoke

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/events/job-state.schema.json",
+  "title": "JobStateChangedEvent",
+  "description": "Emitted when a background job transitions state.",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": {
+      "type": "string",
+      "const": "job.state_changed"
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "required": ["job_id", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "job_id": { "type": "integer" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "error": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

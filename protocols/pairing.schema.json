@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/pairing.schema.json",
+  "title": "Pairing",
+  "description": "Schemas for the TrackHarbor device pairing flow (S7).",
+  "type": "object",
+  "definitions": {
+    "PairingCodeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": ["string", "null"],
+          "description": "Role to assign to the paired device's user (e.g. member, child). Defaults to member."
+        },
+        "device_name": {
+          "type": ["string", "null"],
+          "description": "Human-readable device name for display."
+        },
+        "platform": {
+          "type": ["string", "null"],
+          "description": "Platform identifier (web, android, ios, macos, windows, linux)."
+        }
+      }
+    },
+    "PairingCodeResponse": {
+      "type": "object",
+      "required": ["code", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "One-time pairing code (e.g. ABC-123-XYZ)."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 expiry timestamp."
+        }
+      }
+    },
+    "PairRequest": {
+      "type": "object",
+      "required": ["code"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The pairing code to redeem."
+        },
+        "device_name": {
+          "type": ["string", "null"]
+        },
+        "platform": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "PairResponse": {
+      "type": "object",
+      "required": ["token", "user_id", "username"],
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "string",
+          "description": "Bearer token for API authentication."
+        },
+        "user_id": {
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": ["string", "null"]
+        },
+        "role": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

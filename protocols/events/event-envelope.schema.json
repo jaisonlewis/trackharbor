@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/events/event-envelope.schema.json",
+  "title": "EventEnvelope",
+  "description": "Standard envelope for all TrackHarbor server events.",
+  "type": "object",
+  "required": ["event_id", "event_type", "occurred_at", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Unique event identifier (ULID or UUID)."
+    },
+    "event_type": {
+      "type": "string",
+      "description": "Dotted event type, e.g. 'job.state_changed', 'ingest.scan_completed'."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Event-specific payload."
+    }
+  }
+}

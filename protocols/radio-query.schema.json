@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trackharbor.org/protocols/radio-query.schema.json",
+  "title": "RadioQuery",
+  "description": "Deterministic radio query DSL (S11). Produced by natural-language parsing and accepted by the radio play endpoint.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "year_range": {
+      "type": ["array", "null"],
+      "items": { "type": "integer" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[start_year, end_year] inclusive."
+    },
+    "decade": {
+      "type": ["integer", "null"],
+      "description": "e.g. 1990 for the 1990s."
+    },
+    "genres": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "styles": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "moods": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "valence_min": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "valence_max": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "arousal_min": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "arousal_max": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "danceability_min": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "danceability_max": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "party_min": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "party_max": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "bpm_min": { "type": ["number", "null"] },
+    "bpm_max": { "type": ["number", "null"] },
+    "artist_include": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "artist_exclude": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "host_scope": {
+      "type": ["string", "null"],
+      "description": "Server ID to scope the query to, or null for all known hosts."
+    },
+    "similarity_seed": {
+      "type": ["integer", "null"],
+      "description": "Track ID to use as a similarity seed for 'more like this'."
+    },
+    "continuous": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the radio session should keep producing tracks."
+    },
+    "more_like_this": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether this query was generated from a 'more like this' request."
+    }
+  }
+}

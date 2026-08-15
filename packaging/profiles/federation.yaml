@@ -1,0 +1,73 @@
+# TrackHarbor deployment profile: federation
+# §16.3 — multi-host federation with shared relay.
+#
+# Usage:
+#   TRACKHARBOR_CONFIG=packaging/profiles/federation.yaml
+#   docker compose -f packaging/docker/docker-compose.yml --profile worker --profile agent --profile relay up
+#
+# Redis is OPTIONAL for multi-process rate limiting. The default is
+# in-memory (per-process limits). To use Redis, set:
+#   rate_limit_backend: redis
+#   rate_limit_redis_url: redis://redis:6379/0
+#
+# NOTE: Federation and replication are SEPARATE concerns.
+# This profile enables federation (peer discovery, shared relay, P2P
+# signaling). Replication (file transfer, manifest sync) is a separate
+# feature configured independently — it is NOT included in this profile.
+# To enable replication, configure the replication API separately.
+
+environment: production
+host: 0.0.0.0
+port: 8000
+log_level: INFO
+log_json: true
+
+# In-memory rate limiting by default.
+# For shared multi-process limits, set to "redis" and provide redis_url.
+rate_limit_backend: memory
+rate_limit_requests: 1000
+rate_limit_window_seconds: 60
+
+# PostgreSQL for federation (handles concurrent multi-host access).
+# database_url: postgresql+psycopg://trackharbor:password@db:5432/trackharbor
+database_url: sqlite:////data/trackharbor.db
+
+# Canonical library on persistent volume.
+music_root: /data/music
+derived_data_root: /data/derived
+
+# CORS: allow all federation peers.
+cors_origins:
+  - "https://music.example.com"
+  - "https://peer1.example.com"
+  - "https://peer2.example.com"
+
+# Connectivity: full stack — LAN, tunnel, P2P, relay.
+# Cloudflare tunnel is optional — install cloudflared separately if needed.
+connectivity_lan_enabled: true
+connectivity_tunnel_enabled: true
+connectivity_preferred: automatic
+
+# Failover: aggressive monitoring.
+failover_enabled: true
+failover_check_interval: 10
+failover_max_retries: 5
+
+# Worker: high concurrency for federation.
+worker_enabled: true
+worker_poll_interval: 1.0
+worker_concurrency: 8
+
+# Relay: self-hosted relay for P2P signaling between federation peers.
+# This is a rendezvous/control relay — it does NOT relay audio data.
+# It only facilitates WebRTC signaling for peer discovery and connection.
+relay_enabled: true
+relay_url: "http://relay:8080"
+
+# Federation: enabled with known peers.
+# Federation = peer discovery, shared relay, P2P signaling.
+# Replication = file transfer, manifest sync — configured separately.
+federation_enabled: true
+federation_peers:
+  - "https://peer1.example.com"
+  - "https://peer2.example.com"

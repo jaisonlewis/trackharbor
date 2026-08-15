@@ -1,0 +1,7 @@
+{
+  "status": "healthy",
+  "version": "0.1.0",
+  "api_version": { "major": 0, "minor": 1, "patch": 0, "label": null },
+  "database": "ok",
+  "uptime_seconds": 12.345
+}

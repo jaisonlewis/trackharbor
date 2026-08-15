@@ -1,0 +1,10 @@
+{
+  "event_id": "evt_01HZXAMPLE0000000000000001",
+  "event_type": "job.state_changed",
+  "occurred_at": "2026-08-13T12:00:06+00:00",
+  "payload": {
+    "job_id": 1,
+    "from": "pending",
+    "to": "running"
+  }
+}
